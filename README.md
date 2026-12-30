@@ -8,13 +8,16 @@ tested should be assumed untested.
 
 ## The problem it solves
 
-An MCP agent can ask a tool server to read and delete files. The server
-trusts whoever talks to it. This proxy is a gate in between: by default
-nothing is allowed, and only the tools, arguments and folder roots listed
-in a policy file pass through. Every request is judged, logged to a
-tamper-evident audit chain, scanned for credential shapes before being
-written down, and the dangerous tools can be held until a human approves
-them in a separate terminal.
+An MCP agent can ask a tool server to read and delete files, and the
+server simply acts on whatever request arrives. This proxy is a gate in
+between: every `tools/call` request is judged against a policy and denied
+by default, with only the tools, arguments and folder roots listed in the
+policy passing through. Requests are logged to a tamper-evident audit
+chain, scanned for credential shapes before being written down, and the
+dangerous tools can be held until a human approves them in a separate
+terminal. Any other MCP method, such as `initialize` or the `tools/list`
+request, is forwarded to the server unchanged, unchecked and unlogged;
+only the tool list in the server's replies is filtered down to the policy.
 
 ```
             MCP messages (JSON-RPC lines over stdio)
@@ -70,9 +73,20 @@ for Windows. From PowerShell, run it through Git's own bash:
 
     & "C:\Program Files\Git\bin\bash.exe" demo.sh
 
-It starts the proxy in front of `fake_server.py`, sends an allowed read, a
-`..` traversal read and an out-of-folder delete, then verifies the audit
-chain. `python detect.py audit.jsonl` prints the alerts for those events.
+It starts the proxy in front of `fake_server.py` and sends a `tools/list`
+request, an allowed read, a `..` traversal read, two reads of `/etc/passwd`
+and `/etc/shadow` outside the root, a delete outside the tmp subfolder
+(blocked) and a delete inside the tmp subfolder. That last delete passes
+the policy but needs human approval, so the proxy pauses waiting for it:
+either answer it from a second terminal with `python approve.py approvals`
+(to let the delete through and see it logged as allowed), or let the 60
+second timeout deny it. Afterwards the script verifies the audit chain
+with `verify.py`. `python detect.py audit.jsonl` then prints the traversal
+and `/etc` reads as HIGH alerts, the blocked delete as MEDIUM, the
+repeated `read_file` denials as a possible-probing alert, and, only if the
+approval was granted, the allowed delete for review. The script calls
+`python`, not `python3`; if your system only provides `python3`, run the
+two proxy and verify commands by hand or adjust the script.
 
 ## Run the unit tests
 
@@ -95,11 +109,15 @@ chain. `python detect.py audit.jsonl` prints the alerts for those events.
    `python approve.py approvals`, review the shown request and answer `y`
    within 60 seconds.
 4. Inspect the results: `python verify.py audit.jsonl` must print
-   `chain OK`; `python detect.py audit.jsonl` prints the blocked read and
-   the approved delete. The audit records for the approved write show
-   `password=[REDACTED]`, `token [REDACTED]` and `[REDACTED]` for the email,
-   while `mcp_test/out.txt` on disk contains the original text: redaction
-   applies to the log only, never to what the server receives.
+   `chain OK`, and `python detect.py audit.jsonl` prints the blocked read.
+   The approval itself was a write, and `detect.py` has no rule for writes;
+   its delete rules key on tool names starting with `delete`. So the
+   approved write shows up in `audit.jsonl` instead, as the
+   `approval_requested` record followed by the `allow` record with reason
+   `approved`, both carrying the same approval ID. Those audit records
+   show `password=[REDACTED]`, `token [REDACTED]` and `[REDACTED]` for the
+   email, while `mcp_test/out.txt` on disk contains the original text:
+   redaction applies to the log only, never to what the server receives.
 
 ## What was actually tested, and where
 
@@ -170,27 +188,7 @@ tool server that streams notifications.
   and secrets still exist in the approvals folder while pending, in the
   process memory carrying the MCP stream, and in the tool server by design.
 
-## Files intended for the repository
-
-    .gitignore
-    README.md
-    approve.py
-    demo.sh
-    detect.py
-    fake_server.py
-    mcp_session.py
-    package.json
-    package-lock.json
-    policy.json
-    proxy.py
-    reqA.jsonl
-    reqB.jsonl
-    test_policy.json
-    test_proxy.py
-    verify.py
-    mcp_test/a.txt
-    mcp_test/notes/b.txt
-
-Ignored and not intended for commit: `node_modules/`, `__pycache__/`,
-audit logs (`audit*.jsonl`), approvals folders, session capture files and
-`mcp_test/out.txt`. Nothing has been published or pushed from this machine.
+Nothing has been published or pushed from this machine, and runtime
+artifacts such as `node_modules/`, `__pycache__/`, audit logs, approvals
+folders and session capture files stay out of version control through
+`.gitignore`.
