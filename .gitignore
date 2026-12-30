@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+audit*.jsonl
+approvals*/
+session*_out.jsonl
+direct_out.jsonl
+probe_out.jsonl
+mcp_test/out.txt

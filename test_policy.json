@@ -1,0 +1,13 @@
+{
+  "max_calls_per_minute": 30,
+  "require_approval": ["write_file"],
+  "tools": {
+    "read_file": {
+      "path": { "path_within": "<PROJECT_ROOT>/mcp_test" }
+    },
+    "write_file": {
+      "path": { "path_within": "<PROJECT_ROOT>/mcp_test" },
+      "content": { "regex": "[\\s\\S]*" }
+    }
+  }
+}
