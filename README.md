@@ -188,7 +188,3 @@ tool server that streams notifications.
   and secrets still exist in the approvals folder while pending, in the
   process memory carrying the MCP stream, and in the tool server by design.
 
-Nothing has been published or pushed from this machine, and runtime
-artifacts such as `node_modules/`, `__pycache__/`, audit logs, approvals
-folders and session capture files stay out of version control through
-`.gitignore`.
